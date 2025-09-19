@@ -22,6 +22,26 @@ Rails.application.routes.draw do
     resources :lesson_types, except: [:show]
   end
 
+  # Teacher availability system
+  namespace :tutor do
+    resources :availability_rules, except: [:show]
+    get 'calendar/:tutor_id', to: 'calendar#show', as: :calendar
+  end
+
+  # Booking system
+  resources :bookings, only: [:show, :create, :edit, :update] do
+    member do
+      patch :confirm
+      patch :cancel
+    end
+    collection do
+      get :my_bookings
+    end
+  end
+
+  # Booking creation with tutor context
+  post 'tutors/:tutor_id/bookings/hold', to: 'bookings#create_hold', as: :create_tutor_booking_hold
+
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "rails/health#show", as: :rails_health_check

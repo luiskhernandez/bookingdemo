@@ -1,0 +1,227 @@
+<% content_for :page_title, "#{@tutor.display_name} - Calendar" %>
+<% content_for :user_name, current_user&.tutor&.display_name %>
+
+<div class="min-h-screen bg-gray-50">
+  <% if current_user&.tutor == @tutor %>
+    <%= render 'shared/dashboard_header' %>
+  <% else %>
+    <!-- Public calendar header -->
+    <header class="bg-white shadow">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center justify-between h-16">
+          <div class="flex items-center">
+            <h1 class="text-2xl font-semibold text-gray-900">
+              <%= @tutor.display_name %>
+            </h1>
+            <span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+              Available for Booking
+            </span>
+          </div>
+          <% if user_signed_in? %>
+            <div class="flex items-center space-x-4">
+              <span class="text-sm text-gray-700">
+                Signed in as <%= current_user.full_name %>
+              </span>
+              <%= link_to "Sign Out", destroy_user_session_path, method: :delete,
+                          class: "text-indigo-600 hover:text-indigo-700 text-sm" %>
+            </div>
+          <% else %>
+            <div class="flex items-center space-x-4">
+              <%= link_to "Sign In", new_user_session_path,
+                          class: "text-indigo-600 hover:text-indigo-700 text-sm font-medium" %>
+              <%= link_to "Sign Up", new_user_registration_path,
+                          class: "bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-md text-sm font-medium" %>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    </header>
+  <% end %>
+
+  <main class="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+    <!-- Calendar Navigation -->
+    <div class="bg-white shadow rounded-lg mb-6">
+      <div class="px-4 py-5 sm:p-6">
+        <div class="flex items-center justify-between mb-6">
+          <h2 class="text-xl font-semibold text-gray-900">
+            Week of <%= @week_start.strftime("%B %d, %Y") %>
+          </h2>
+          <div class="flex items-center space-x-4">
+            <%= link_to tutor_calendar_path(@tutor, week_start: (@week_start - 1.week).strftime("%Y-%m-%d")),
+                        class: "flex items-center px-3 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50" do %>
+              <svg class="-ml-1 mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+              </svg>
+              Previous Week
+            <% end %>
+
+            <%= link_to tutor_calendar_path(@tutor, week_start: Date.current.beginning_of_week(:sunday).strftime("%Y-%m-%d")),
+                        class: "px-3 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50" do %>
+              Today
+            <% end %>
+
+            <%= link_to tutor_calendar_path(@tutor, week_start: (@week_start + 1.week).strftime("%Y-%m-%d")),
+                        class: "flex items-center px-3 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50" do %>
+              Next Week
+              <svg class="ml-2 -mr-1 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+              </svg>
+            <% end %>
+          </div>
+        </div>
+
+        <!-- Availability Summary -->
+        <% if @summary[:total_hours] > 0 %>
+          <div class="bg-blue-50 border border-blue-200 rounded-md p-4 mb-6">
+            <div class="flex items-center">
+              <div class="flex-shrink-0">
+                <svg class="h-5 w-5 text-blue-400" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                </svg>
+              </div>
+              <div class="ml-3">
+                <div class="text-sm text-blue-700">
+                  <strong><%= @summary[:total_hours] %> hours</strong> available this week across
+                  <strong><%= @summary[:days_available] %> days</strong>
+                  • Next available: <strong><%= @summary[:next_available]&.dig(:start_time)&.strftime("%A, %B %d at %I:%M %p") || "None this week" %></strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        <% end %>
+
+        <!-- Weekly Calendar Grid -->
+        <div class="grid grid-cols-7 gap-px bg-gray-200 rounded-lg overflow-hidden"
+             data-controller="calendar auto-refresh"
+             data-calendar-tutor-id-value="<%= @tutor.id %>"
+             data-auto-refresh-interval-value="30000"
+             data-auto-refresh-target="calendar-grid">
+          <!-- Day Headers -->
+          <% Date::DAYNAMES.each do |day_name| %>
+            <div class="bg-gray-50 py-3 px-4 text-center text-sm font-medium text-gray-900">
+              <%= day_name %>
+            </div>
+          <% end %>
+
+          <!-- Calendar Days -->
+          <% (@week_start..@week_end).each do |date| %>
+            <% day_data = @calendar_data[date] || { available_slots: [], bookings: [] } %>
+            <div class="bg-white min-h-[300px] p-3 <%= 'bg-gray-50' if date < Date.current %>">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-sm font-medium text-gray-900">
+                  <%= date.strftime("%B %d") %>
+                </span>
+                <% if date == Date.current %>
+                  <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
+                    Today
+                  </span>
+                <% elsif date < Date.current %>
+                  <span class="text-xs text-gray-400">Past</span>
+                <% end %>
+              </div>
+
+              <!-- Available Time Slots -->
+              <% if day_data[:available_slots]&.any? %>
+                <div class="space-y-1">
+                  <% day_data[:available_slots].each do |slot| %>
+                    <% if date >= Date.current %>
+                      <% local_start = slot[:start_time].in_time_zone(@tutor.timezone || 'America/Bogota') %>
+                      <% local_end = slot[:end_time].in_time_zone(@tutor.timezone || 'America/Bogota') %>
+                      <%= form_with url: create_tutor_booking_hold_path(@tutor), method: :post, local: true, class: "block" do |form| %>
+                        <%= form.hidden_field :date, value: date.strftime("%Y-%m-%d") %>
+                        <%= form.hidden_field :start_time, value: local_start.strftime("%H:%M") %>
+                        <%= form.hidden_field :end_time, value: local_end.strftime("%H:%M") %>
+
+                        <%= form.submit "#{local_start.strftime('%I:%M %p')} - #{local_end.strftime('%I:%M %p')}",
+                                        disabled: !user_signed_in? || current_user&.tutor == @tutor,
+                                        class: "w-full text-left px-2 py-1 text-xs rounded #{
+                                          if !user_signed_in? || current_user&.tutor == @tutor
+                                            'bg-gray-100 text-gray-500 cursor-not-allowed'
+                                          else
+                                            'bg-green-100 text-green-800 hover:bg-green-200 cursor-pointer border-0'
+                                          end
+                                        }" %>
+                      <% end %>
+                    <% else %>
+                      <div class="w-full text-left px-2 py-1 text-xs rounded bg-gray-100 text-gray-500">
+                        <% local_start = slot[:start_time].in_time_zone(@tutor.timezone || 'America/Bogota') %>
+                        <% local_end = slot[:end_time].in_time_zone(@tutor.timezone || 'America/Bogota') %>
+                        <%= local_start.strftime('%I:%M %p') %> - <%= local_end.strftime('%I:%M %p') %>
+                      </div>
+                    <% end %>
+                  <% end %>
+                </div>
+              <% end %>
+
+              <!-- Existing Bookings -->
+              <% if day_data[:bookings]&.any? %>
+                <div class="mt-3 space-y-1">
+                  <% day_data[:bookings].each do |booking| %>
+                    <div class="px-2 py-1 text-xs rounded <%=
+                      case booking[:status]
+                      when 'hold'
+                        'bg-yellow-100 text-yellow-800'
+                      when 'confirmed'
+                        'bg-blue-100 text-blue-800'
+                      when 'completed'
+                        'bg-gray-100 text-gray-800'
+                      when 'cancelled'
+                        'bg-red-100 text-red-800'
+                      end
+                    %>">
+                      <div class="font-medium">
+                        <% local_start = booking[:start_time].in_time_zone(@tutor.timezone || 'America/Bogota') %>
+                        <% local_end = booking[:end_time].in_time_zone(@tutor.timezone || 'America/Bogota') %>
+                        <%= local_start.strftime('%I:%M %p') %> - <%= local_end.strftime('%I:%M %p') %>
+                      </div>
+                      <div class="text-xs opacity-75">
+                        <%= booking[:status].titleize %>
+                        <% if booking[:status] == 'hold' %>
+                          • Expires in <%= time_ago_in_words(booking[:expires_at]) %>
+                        <% end %>
+                      </div>
+                    </div>
+                  <% end %>
+                </div>
+              <% end %>
+
+              <!-- No availability message -->
+              <% if (day_data[:available_slots]&.empty? != false) && (day_data[:bookings]&.empty? != false) %>
+                <div class="text-center text-xs text-gray-400 mt-8">
+                  No availability
+                </div>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+
+        <!-- Instructions for students -->
+        <% unless current_user&.tutor == @tutor %>
+          <div class="mt-6 bg-gray-50 border border-gray-200 rounded-md p-4">
+            <div class="flex">
+              <div class="flex-shrink-0">
+                <svg class="h-5 w-5 text-gray-400" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
+                </svg>
+              </div>
+              <div class="ml-3">
+                <h3 class="text-sm font-medium text-gray-800">How to book a session</h3>
+                <div class="mt-2 text-sm text-gray-600">
+                  <ol class="list-decimal list-inside space-y-1">
+                    <% unless user_signed_in? %>
+                      <li>Sign in or create an account</li>
+                    <% end %>
+                    <li>Click on any available time slot (shown in green)</li>
+                    <li>You'll have 5 minutes to confirm your booking</li>
+                    <li>Add any notes or special requests</li>
+                    <li>Confirm your booking to complete the reservation</li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </main>
+</div>

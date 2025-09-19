@@ -10,11 +10,47 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2025_08_29_170651) do
+ActiveRecord::Schema[8.0].define(version: 2025_09_18_150643) do
   # These are extensions that must be enabled in order to support this database
+  enable_extension "btree_gist"
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
+
+  create_table "availability_rules", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "tutor_id", null: false
+    t.integer "day_of_week", null: false
+    t.int4range "minute_range", null: false
+    t.string "timezone", default: "America/Bogota", null: false
+    t.boolean "is_active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["tutor_id", "day_of_week", "minute_range"], name: "idx_on_tutor_id_day_of_week_minute_range_f454828398", using: :gist
+    t.index ["tutor_id", "is_active"], name: "index_availability_rules_on_tutor_id_and_is_active", where: "(is_active = true)"
+    t.index ["tutor_id"], name: "index_availability_rules_on_tutor_id"
+    t.check_constraint "lower(minute_range) >= 0 AND upper(minute_range) <= 1440 AND lower(minute_range) < upper(minute_range)", name: "valid_minute_range"
+    t.exclusion_constraint "tutor_id WITH =, day_of_week WITH =, minute_range WITH &&", where: "is_active = true", using: :gist, name: "no_overlapping_availability"
+  end
+
+  create_table "bookings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "tutor_id", null: false
+    t.uuid "student_id", null: false
+    t.tstzrange "time_slot", null: false
+    t.string "status", default: "hold", null: false
+    t.timestamptz "hold_expires_at"
+    t.text "notes"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "tutor_id, lower(time_slot)", name: "index_bookings_on_tutor_id_and_time_slot_start", where: "((status)::text = 'confirmed'::text)"
+    t.index ["status", "hold_expires_at"], name: "index_bookings_on_status_and_hold_expires_at", where: "((status)::text = 'hold'::text)"
+    t.index ["student_id"], name: "index_bookings_on_student_id"
+    t.index ["time_slot"], name: "index_bookings_on_time_slot", using: :gist
+    t.index ["tutor_id", "status"], name: "index_bookings_on_tutor_id_and_status"
+    t.index ["tutor_id"], name: "index_bookings_on_tutor_id"
+    t.check_constraint "status::text = 'hold'::text AND hold_expires_at IS NOT NULL OR status::text <> 'hold'::text", name: "hold_expiry_required"
+    t.check_constraint "status::text = ANY (ARRAY['hold'::character varying, 'confirmed'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'expired'::character varying]::text[])", name: "valid_status"
+    t.exclusion_constraint "tutor_id WITH =, time_slot WITH &&", where: "(status)::text = ANY ((ARRAY['hold'::character varying, 'confirmed'::character varying])::text[])", using: :gist, name: "no_double_booking"
+  end
 
   create_table "lesson_types", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "tutor_id", null: false
@@ -63,6 +99,9 @@ ActiveRecord::Schema[8.0].define(version: 2025_08_29_170651) do
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
 
+  add_foreign_key "availability_rules", "tutors"
+  add_foreign_key "bookings", "tutors"
+  add_foreign_key "bookings", "users", column: "student_id"
   add_foreign_key "lesson_types", "tutors"
   add_foreign_key "students", "users"
   add_foreign_key "tutors", "lesson_types", column: "default_lesson_type_id"
