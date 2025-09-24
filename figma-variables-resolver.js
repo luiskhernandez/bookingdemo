@@ -1,4 +1,4 @@
-import variablesData from './Soulix Design System-variables-full.json';
+import variablesData from './Soulix Design System-variables-full.json' with { type: 'json' };
   
 // 🔧 Configure the imports to include all the json files then add them to the allVariableData array 🔧
 const allVariableData = [

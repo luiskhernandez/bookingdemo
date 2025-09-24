@@ -42,6 +42,9 @@ Rails.application.routes.draw do
   # Booking creation with tutor context
   post 'tutors/:tutor_id/bookings/hold', to: 'bookings#create_hold', as: :create_tutor_booking_hold
 
+  # Design system showcase
+  get "figma-buttons" => "figma_buttons#index"
+
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "rails/health#show", as: :rails_health_check
